@@ -523,3 +523,40 @@ class BookingContact {
     );
   }
 }
+
+class ExternalTransportEstimate {
+  final String source;
+  final String label;
+  final int cost;
+  final String note;
+  final String pickup;
+
+  const ExternalTransportEstimate({
+    required this.source,
+    required this.label,
+    required this.cost,
+    this.note = '',
+    this.pickup = '',
+  });
+}
+
+List<Map<String, dynamic>> extractApiList(dynamic data, [List<String> keys = const []]) {
+  if (data is List) {
+    return data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+  if (data is Map) {
+    for (final k in keys) {
+      final v = data[k];
+      if (v is List) {
+        return v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    }
+    for (final k in ['data', 'items', 'rows', 'results', 'list']) {
+      final v = data[k];
+      if (v is List) {
+        return v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    }
+  }
+  return [];
+}

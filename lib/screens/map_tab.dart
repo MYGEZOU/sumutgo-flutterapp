@@ -19,6 +19,74 @@ class MapTab extends StatefulWidget {
 
 class _MapTabState extends State<MapTab> {
   final MapController _mapController = MapController();
+  bool _showTransportNodes = false;
+  String _transportNodeType = 'ALL';
+  bool _loadingTransportNodes = false;
+  String? _transportError;
+  List<Map<String, dynamic>> _transportNodes = [];
+  Map<String, dynamic>? _selectedTransportNode;
+
+  bool _showWisataNodes = false;
+  bool _loadingWisataNodes = false;
+  List<Map<String, dynamic>> _wisataNodes = [];
+  Map<String, dynamic>? _selectedWisataNode;
+
+  Future<void> _toggleTransportNodes(bool val) async {
+    setState(() {
+      _showTransportNodes = val;
+      if (!val) _selectedTransportNode = null;
+    });
+    if (!val || _transportNodes.isNotEmpty || _loadingTransportNodes) return;
+    await _fetchTransportNodes();
+  }
+
+  Future<void> _fetchTransportNodes() async {
+    if (!widget.appState.isAuthenticated) {
+      setState(() => _transportError = 'Login diperlukan untuk memuat simpul Transport API.');
+      return;
+    }
+    setState(() {
+      _loadingTransportNodes = true;
+      _transportError = null;
+    });
+    try {
+      final resp = await widget.appState.api.getTransportLokasi();
+      final list = extractApiList(resp['data'], ['lokasi', 'locations']);
+      if (mounted) setState(() => _transportNodes = list);
+    } catch (e) {
+      if (mounted) setState(() => _transportError = e.toString());
+    } finally {
+      if (mounted) setState(() => _loadingTransportNodes = false);
+    }
+  }
+
+  Future<void> _toggleWisataNodes(bool val) async {
+    setState(() {
+      _showWisataNodes = val;
+      if (!val) _selectedWisataNode = null;
+    });
+    if (!val || _wisataNodes.isNotEmpty || _loadingWisataNodes) return;
+    setState(() => _loadingWisataNodes = true);
+    try {
+      final resp = await widget.appState.api.getJejakSumutDestinasi(batas: 60, halaman: 1);
+      final list = extractApiList(resp['data']);
+      if (mounted) setState(() => _wisataNodes = list);
+    } catch (_) {
+      if (mounted) {
+        showSumutToast(context, 'Gagal memuat destinasi JejakSumut.', tone: 'info');
+      }
+    } finally {
+      if (mounted) setState(() => _loadingWisataNodes = false);
+    }
+  }
+
+  bool _matchesTransportType(Map<String, dynamic> node) {
+    if (_transportNodeType == 'ALL') return true;
+    final tipe = (node['tipe'] ?? node['jenis'] ?? node['kategori'] ?? node['nama_lokasi'] ?? '')
+        .toString()
+        .toLowerCase();
+    return tipe.contains(_transportNodeType);
+  }
 
   static const _landmarks = [
     (lat: 3.5612, lng: 98.6564, chip: '📍 Polmed', label: 'Kampus Politeknik Negeri Medan (Polmed)'),
@@ -116,6 +184,89 @@ class _MapTabState extends State<MapTab> {
                   ],
                 ),
                 const Divider(height: 24, color: Color(0xFFF1F5F9)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: SumutColors.lokaleSoft.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: SumutColors.lokaleBorder),
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Checkbox(
+                            value: _showTransportNodes,
+                            activeColor: SumutColors.lokale,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            onChanged: (v) => _toggleTransportNodes(v ?? false),
+                          ),
+                          const Text(
+                            'Simpul Transportasi',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SumutColors.ink),
+                          ),
+                          if (_loadingTransportNodes) ...[
+                            const SizedBox(width: 6),
+                            const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2)),
+                          ],
+                        ],
+                      ),
+                      DropdownButtonHideUnderline(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: SumutColors.lokaleBorder),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _transportNodeType,
+                            isDense: true,
+                            style: const TextStyle(fontSize: 11.5, color: SumutColors.ink, fontWeight: FontWeight.w600),
+                            items: const [
+                              DropdownMenuItem(value: 'ALL', child: Text('Semua Tipe Simpul')),
+                              DropdownMenuItem(value: 'bandara', child: Text('Bandara')),
+                              DropdownMenuItem(value: 'stasiun', child: Text('Stasiun')),
+                              DropdownMenuItem(value: 'terminal', child: Text('Terminal')),
+                              DropdownMenuItem(value: 'halte', child: Text('Halte')),
+                              DropdownMenuItem(value: 'pelabuhan', child: Text('Pelabuhan')),
+                            ],
+                            onChanged: (v) => setState(() => _transportNodeType = v ?? 'ALL'),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Checkbox(
+                            value: _showWisataNodes,
+                            activeColor: SumutColors.emeraldText,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            onChanged: (v) => _toggleWisataNodes(v ?? false),
+                          ),
+                          const Text(
+                            'Destinasi Wisata (JejakSumut)',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SumutColors.emeraldText),
+                          ),
+                          if (_loadingWisataNodes) ...[
+                            const SizedBox(width: 6),
+                            const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2)),
+                          ],
+                        ],
+                      ),
+                      if (_transportError != null)
+                        Text(
+                          _transportError!,
+                          style: const TextStyle(fontSize: 11, color: SumutColors.roseText, fontWeight: FontWeight.w600),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
                 if (isWide)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,7 +351,13 @@ class _MapTabState extends State<MapTab> {
                             width: isSelected ? 26 : 18,
                             height: isSelected ? 26 : 18,
                             child: GestureDetector(
-                              onTap: () => state.setSelectedMapGuide(g.id),
+                              onTap: () {
+                                setState(() {
+                                  _selectedTransportNode = null;
+                                  _selectedWisataNode = null;
+                                });
+                                state.setSelectedMapGuide(g.id);
+                              },
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: isAvail ? SumutColors.lokale : const Color(0xFFE11D48),
@@ -214,10 +371,188 @@ class _MapTabState extends State<MapTab> {
                             ),
                           );
                         }),
+                        // Transport Node Markers
+                        if (_showTransportNodes)
+                          ..._transportNodes.where(_matchesTransportType).map((hub) {
+                            final lat = double.tryParse((hub['latitude'] ?? '').toString());
+                            final lng = double.tryParse((hub['longitude'] ?? '').toString());
+                            if (lat == null || lng == null) return null;
+                            return Marker(
+                              point: LatLng(lat, lng),
+                              width: 20,
+                              height: 20,
+                              child: GestureDetector(
+                                onTap: () {
+                                  state.setSelectedMapGuide(null);
+                                  setState(() {
+                                    _selectedWisataNode = null;
+                                    _selectedTransportNode = hub;
+                                  });
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF059669),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 2),
+                                  ),
+                                  child: const Icon(Icons.directions_transit_rounded, size: 11, color: Colors.white),
+                                ),
+                              ),
+                            );
+                          }).whereType<Marker>(),
+                        // Wisata JejakSumut Markers
+                        if (_showWisataNodes)
+                          ..._wisataNodes.map((w) {
+                            final lat = double.tryParse((w['latitude'] ?? '').toString());
+                            final lng = double.tryParse((w['longitude'] ?? '').toString());
+                            if (lat == null || lng == null) return null;
+                            return Marker(
+                              point: LatLng(lat, lng),
+                              width: 24,
+                              height: 24,
+                              child: GestureDetector(
+                                onTap: () {
+                                  state.setSelectedMapGuide(null);
+                                  setState(() {
+                                    _selectedTransportNode = null;
+                                    _selectedWisataNode = w;
+                                  });
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF047857),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 2),
+                                  ),
+                                  child: const Icon(Icons.star_rounded, size: 14, color: Colors.white),
+                                ),
+                              ),
+                            );
+                          }).whereType<Marker>(),
                       ],
                     ),
                   ],
                 ),
+                // Selected Transport Node Popup
+                if (_selectedTransportNode != null)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: SumutColors.emeraldBorder),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 14)],
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  (_selectedTransportNode!['nama_lokasi'] ?? 'Simpul Transportasi').toString(),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: SumutColors.ink),
+                                ),
+                                Text(
+                                  '${_selectedTransportNode!['tipe'] ?? 'Simpul'} • #${_selectedTransportNode!['id'] ?? '-'}',
+                                  style: const TextStyle(fontSize: 11, color: SumutColors.muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          OutlinedButton(
+                            onPressed: () {
+                              final lat = double.tryParse((_selectedTransportNode!['latitude'] ?? '').toString());
+                              final lng = double.tryParse((_selectedTransportNode!['longitude'] ?? '').toString());
+                              final name = (_selectedTransportNode!['nama_lokasi'] ?? 'Simpul').toString();
+                              if (lat != null && lng != null) {
+                                state.setMapReference(lat, lng, name);
+                              }
+                            },
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              shape: const StadiumBorder(),
+                            ),
+                            child: const Text('Titik Jemput', style: TextStyle(fontSize: 11)),
+                          ),
+                          const SizedBox(width: 6),
+                          ElevatedButton(
+                            onPressed: () {
+                              final id = int.tryParse((_selectedTransportNode!['id'] ?? '').toString());
+                              if (id != null) state.openPlannerWithTarifNode(id);
+                            },
+                            style: ElevatedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            ),
+                            child: const Text('Cek Tarif', style: TextStyle(fontSize: 11)),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () => setState(() => _selectedTransportNode = null),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                // Selected Wisata Node Popup
+                if (_selectedWisataNode != null)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: SumutColors.emeraldBorder),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 14)],
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  (_selectedWisataNode!['nama'] ?? 'Destinasi Wisata').toString(),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: SumutColors.ink),
+                                ),
+                                Text(
+                                  '${_selectedWisataNode!['kategori'] ?? 'Wisata'} • ${_selectedWisataNode!['nama_kabupaten_kota'] ?? _selectedWisataNode!['kota'] ?? 'Sumatera Utara'}',
+                                  style: const TextStyle(fontSize: 11, color: SumutColors.muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ElevatedButton(
+                            onPressed: () {
+                              final nama = (_selectedWisataNode!['nama'] ?? '').toString();
+                              final kota = (_selectedWisataNode!['nama_kabupaten_kota'] ?? _selectedWisataNode!['kota'] ?? '').toString();
+                              state.filterByWisataFavorite(nama, [
+                                ...nama.split(RegExp(r'[\s,/()-]+')),
+                                ...kota.split(RegExp(r'[\s,/()-]+')),
+                              ]);
+                            },
+                            style: ElevatedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            ),
+                            child: const Text('Lihat Pemandu', style: TextStyle(fontSize: 11)),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () => setState(() => _selectedWisataNode = null),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 // Selected Guide Popup Overlay Card
                 if (selectedGuide != null)
                   Positioned(

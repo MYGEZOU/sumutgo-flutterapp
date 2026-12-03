@@ -67,6 +67,12 @@ class SumutGoState extends ChangeNotifier {
   int planPax = 4;
   String planHotelTier = 'partner';
   String planTransportMode = 'partner';
+  ExternalTransportEstimate? appliedExternalTransport;
+  int? prefillTarifAsalNodeId;
+
+  // Favorit Wisata Match Banner (from JejakSumut random/map selection)
+  String? favoritMatchWisataName;
+  List<String> _favoritMatchKeywords = const [];
 
   // Local offline demo bookings & contacts (used ONLY when isDemoOfflineSession == true)
   final List<BookingRecord> _offlineDemoBookings = [];
@@ -448,6 +454,8 @@ class SumutGoState extends ChangeNotifier {
     sortOrder = 'id_asc';
     maxPrice = maxGuidePrice;
     onlyFavorites = false;
+    favoritMatchWisataName = null;
+    _favoritMatchKeywords = const [];
     notifyListeners();
   }
 
@@ -455,6 +463,23 @@ class SumutGoState extends ChangeNotifier {
     resetFilters();
     search = query;
     activeTabIndex = 0;
+    notifyListeners();
+  }
+
+  void filterByWisataFavorite(String wisataName, List<String> keywords) {
+    resetFilters();
+    favoritMatchWisataName = wisataName;
+    _favoritMatchKeywords = keywords
+        .map((k) => k.trim().toLowerCase())
+        .where((k) => k.length >= 3)
+        .toList();
+    activeTabIndex = 0;
+    notifyListeners();
+  }
+
+  void clearFavoritMatch() {
+    favoritMatchWisataName = null;
+    _favoritMatchKeywords = const [];
     notifyListeners();
   }
 
@@ -477,6 +502,16 @@ class SumutGoState extends ChangeNotifier {
       if (langFilter != 'ALL' && !g.languageNames.contains(langFilter)) return false;
       if (districtFilter != 'ALL' && g.district != districtFilter) return false;
       if (g.price > maxPrice) return false;
+      if (_favoritMatchKeywords.isNotEmpty) {
+        final hay = [
+          g.destName,
+          g.destCode,
+          g.specialization,
+          g.district,
+          g.address,
+        ].join(' ').toLowerCase();
+        if (!_favoritMatchKeywords.any((kw) => hay.contains(kw))) return false;
+      }
       if (q.isNotEmpty) {
         final hay = [
           g.id,
@@ -571,6 +606,30 @@ class SumutGoState extends ChangeNotifier {
     if (hotelTier != null) planHotelTier = hotelTier;
     if (transportMode != null) planTransportMode = transportMode;
     notifyListeners();
+  }
+
+  void applyExternalTransportEstimate(ExternalTransportEstimate estimate) {
+    appliedExternalTransport = estimate;
+    planTransportMode = 'public_api';
+    notifyListeners();
+  }
+
+  void clearAppliedExternalTransport() {
+    appliedExternalTransport = null;
+    if (planTransportMode == 'public_api') {
+      planTransportMode = 'partner';
+    }
+    notifyListeners();
+  }
+
+  void openPlannerWithTarifNode(int nodeId) {
+    prefillTarifAsalNodeId = nodeId;
+    activeTabIndex = 2;
+    notifyListeners();
+  }
+
+  void clearPrefillTarifNode() {
+    prefillTarifAsalNodeId = null;
   }
 
   // Guide Detail Fetch

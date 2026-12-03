@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -20,6 +21,38 @@ class _DirectoryTabState extends State<DirectoryTab> {
   final ScrollController _scrollCtrl = ScrollController();
   final GlobalKey _catalogKey = GlobalKey();
   late final TextEditingController _searchCtrl;
+  bool _shufflingFavorit = false;
+  List<Map<String, dynamic>> _shuffledFavorit = [];
+
+  Future<void> _shuffleFavoritDestinasi() async {
+    if (_shufflingFavorit) return;
+    setState(() => _shufflingFavorit = true);
+    try {
+      final randPage = math.Random().nextInt(14) + 1;
+      var resp = await widget.appState.api.getJejakSumutDestinasi(batas: 24, halaman: randPage);
+      var pool = extractApiList(resp['data']);
+      if (pool.length < 4 && randPage != 1) {
+        resp = await widget.appState.api.getJejakSumutDestinasi(batas: 24, halaman: 1);
+        pool = extractApiList(resp['data']);
+      }
+      final withPhoto = pool
+          .where((w) => (w['foto_url'] ?? w['foto_utama'] ?? '').toString().trim().isNotEmpty)
+          .toList();
+      final source = withPhoto.length >= 4 ? withPhoto : pool;
+      if (source.isNotEmpty) {
+        source.shuffle();
+        if (mounted) {
+          setState(() => _shuffledFavorit = source.take(4).toList());
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        showSumutToast(context, 'Gagal mengacak destinasi dari JejakSumut.', tone: 'info');
+      }
+    } finally {
+      if (mounted) setState(() => _shufflingFavorit = false);
+    }
+  }
 
   @override
   void initState() {
@@ -222,12 +255,37 @@ class _DirectoryTabState extends State<DirectoryTab> {
                             ),
                           ],
                         ),
-                        TextButton(
-                          onPressed: () => state.switchTab(2),
-                          child: const Text(
-                            'Hitung Estimasi Biaya Trip →',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: SumutColors.lokale),
-                          ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _shufflingFavorit ? null : _shuffleFavoritDestinasi,
+                              icon: _shufflingFavorit
+                                  ? const SizedBox(
+                                      width: 12,
+                                      height: 12,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.shuffle_rounded, size: 15),
+                              label: const Text('Acak Destinasi', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: SumutColors.lokale,
+                                backgroundColor: Colors.white,
+                                side: const BorderSide(color: SumutColors.lokaleBorder),
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => state.switchTab(2),
+                              child: const Text(
+                                'Hitung Estimasi Biaya Trip →',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: SumutColors.lokale),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -239,7 +297,38 @@ class _DirectoryTabState extends State<DirectoryTab> {
                       crossAxisSpacing: 16,
                       mainAxisSpacing: 16,
                       childAspectRatio: width >= 1024 ? 0.85 : (width >= 600 ? 0.95 : 1.25),
-                      children: [
+                      children: _shuffledFavorit.isNotEmpty
+                          ? List.generate(_shuffledFavorit.length, (i) {
+                              final w = _shuffledFavorit[i];
+                              final nama = (w['nama'] ?? 'Destinasi Sumut').toString().trim();
+                              final kategori = (w['kategori'] ?? 'Wisata Sumut').toString().trim();
+                              final kota = (w['nama_kabupaten_kota'] ?? w['kota'] ?? 'Sumatera Utara').toString().trim();
+                              final fotoUrl = (w['foto_url'] ?? w['foto_utama'] ?? '').toString().trim();
+                              final rawDesc = (w['deskripsi'] ?? w['alamat'] ?? kota).toString().trim();
+                              final fallbackImgs = [
+                                'assets/img/card_toba.jpg',
+                                'assets/img/card_tangkahan.jpg',
+                                'assets/img/card_sipisopiso.jpg',
+                                'assets/img/card_heritage.jpg',
+                              ];
+                              return _QuickDestCard(
+                                imagePath: fallbackImgs[i % fallbackImgs.length],
+                                imageUrl: fotoUrl.isNotEmpty ? fotoUrl : null,
+                                tag: '$kategori • $kota',
+                                title: nama,
+                                subtitle: rawDesc,
+                                onTap: () {
+                                  final kws = <String>[
+                                    ...nama.split(RegExp(r'[\s,/()-]+')),
+                                    ...kota.replaceFirst(RegExp(r'^(Kabupaten|Kota)\s+', caseSensitive: false), '').split(RegExp(r'[\s,/()-]+')),
+                                    ...kategori.split(RegExp(r'[\s,/()-]+')),
+                                  ];
+                                  state.filterByWisataFavorite(nama, kws);
+                                  _scrollToCatalog();
+                                },
+                              );
+                            })
+                          : [
                         _QuickDestCard(
                           imagePath: 'assets/img/card_toba.jpg',
                           tag: 'Wisata Alam & Budaya',
@@ -375,6 +464,39 @@ class _DirectoryTabState extends State<DirectoryTab> {
                     const SizedBox(height: 14),
                     // Guest Gate Notice
                     if (!state.isAuthenticated) _buildGuestNoticeBanner(),
+                    if (state.favoritMatchWisataName != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: SumutColors.emeraldBg,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: SumutColors.emeraldBorder),
+                        ),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          runSpacing: 8,
+                          children: [
+                            Text(
+                              'Menampilkan pemandu spesialis yang cocok untuk destinasi ${state.favoritMatchWisataName}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SumutColors.emeraldText),
+                            ),
+                            OutlinedButton(
+                              onPressed: state.clearFavoritMatch,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: SumutColors.emeraldText,
+                                backgroundColor: Colors.white,
+                                side: const BorderSide(color: SumutColors.emeraldBorder),
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                              ),
+                              child: const Text('Tampilkan Semua Pemandu', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     // Directory Results
                     if (filtered.isEmpty)
@@ -1167,6 +1289,7 @@ class _StatTile extends StatelessWidget {
 
 class _QuickDestCard extends StatelessWidget {
   final String imagePath;
+  final String? imageUrl;
   final String tag;
   final String title;
   final String subtitle;
@@ -1174,6 +1297,7 @@ class _QuickDestCard extends StatelessWidget {
 
   const _QuickDestCard({
     required this.imagePath,
+    this.imageUrl,
     required this.tag,
     required this.title,
     required this.subtitle,
@@ -1198,11 +1322,22 @@ class _QuickDestCard extends StatelessWidget {
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
-                child: Image.asset(
-                  imagePath,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
+                child: imageUrl != null && imageUrl!.isNotEmpty
+                    ? Image.network(
+                        imageUrl!,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Image.asset(
+                          imagePath,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    : Image.asset(
+                        imagePath,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
               ),
             ),
             Padding(

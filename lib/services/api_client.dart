@@ -315,4 +315,89 @@ class SumutGoApiClient {
       },
     );
   }
+
+  // Transport Application API Proxy
+  Future<Map<String, dynamic>> getTransportStatus() =>
+      request('GET', '/transport/status', handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getTransportModes() =>
+      request('GET', '/transport/transports', handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getTransportLokasi([Map<String, String>? query]) =>
+      request('GET', '/transport/lokasi', query: query, handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getTransportTarif(Map<String, String> query) =>
+      request('GET', '/transport/tarif', query: query, handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getTransportRekomendasiWisata(Map<String, dynamic> body) =>
+      request('POST', '/transport/rekomendasi-wisata', body: body, handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getTransportMaster(String resource, [Map<String, String>? query]) =>
+      request('GET', '/transport/master/${Uri.encodeComponent(resource)}',
+          query: query, handleUnauthorized: false);
+
+  // Singgah Medan Hotel API Proxy
+  Future<Map<String, dynamic>> getHotels([Map<String, String>? query]) =>
+      request('GET', '/hotel/hotels', query: query, handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getHotelDetail(int hotelId) =>
+      request('GET', '/hotel/hotels/$hotelId', handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getHotelKecamatan() =>
+      request('GET', '/hotel/kecamatan', handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getHotelReviews(int hotelId) =>
+      request('GET', '/hotel/reviews',
+          query: {'hotel_id': hotelId.toString()}, handleUnauthorized: false);
+
+  // Kuliner Khas Medan API Proxy
+  Future<Map<String, dynamic>> getKulinerRestoran([Map<String, String>? query]) =>
+      request('GET', '/kuliner/restoran', query: query, handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getKulinerDetail(String slug) =>
+      request('GET', '/kuliner/restoran/${Uri.encodeComponent(slug)}',
+          handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getKulinerKategori() =>
+      request('GET', '/kuliner/kategori', handleUnauthorized: false);
+
+  Future<Map<String, dynamic>> getKulinerUlasan(int restoranId) =>
+      request('GET', '/kuliner/ulasan',
+          query: {'restoran_id': restoranId.toString()}, handleUnauthorized: false);
+
+  // JejakSumut Wisata Public API
+  static const String jejakSumutBaseUrl = 'https://api-jejaksumut.vulnera.web.id/api/v1';
+
+  Future<Map<String, dynamic>> getJejakSumutDestinasi({
+    int batas = 12,
+    int halaman = 1,
+    String? kataKunci,
+    String? kategori,
+    String? kota,
+  }) {
+    final q = <String, String>{
+      'batas': batas.toString(),
+      'halaman': halaman.toString(),
+      if (kataKunci != null && kataKunci.trim().isNotEmpty) 'kata_kunci': kataKunci.trim(),
+      if (kategori != null && kategori.trim().isNotEmpty) 'kategori': kategori.trim(),
+      if (kota != null && kota.trim().isNotEmpty) 'kota': kota.trim(),
+    };
+    final uri = Uri.parse('$jejakSumutBaseUrl/destinasi').replace(queryParameters: q);
+    return request('GET', '', skipAuth: true, handleUnauthorized: false, overrideUri: uri);
+  }
+
+  Future<Map<String, dynamic>> getJejakSumutDetail(String slugOrId) {
+    final uri = Uri.parse('$jejakSumutBaseUrl/destinasi/${Uri.encodeComponent(slugOrId)}');
+    return request('GET', '', skipAuth: true, handleUnauthorized: false, overrideUri: uri);
+  }
+
+  Future<Map<String, dynamic>> getJejakSumutKategori() {
+    final uri = Uri.parse('$jejakSumutBaseUrl/kategori');
+    return request('GET', '', skipAuth: true, handleUnauthorized: false, overrideUri: uri);
+  }
+
+  Future<Map<String, dynamic>> getJejakSumutKabupatenKota() {
+    final uri = Uri.parse('$jejakSumutBaseUrl/kabupaten-kota');
+    return request('GET', '', skipAuth: true, handleUnauthorized: false, overrideUri: uri);
+  }
 }
