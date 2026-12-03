@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/sumutgo_theme.dart';
 import '../widgets/auth_modal.dart';
+import '../widgets/blur_gate_box.dart';
 import '../widgets/guide_detail_sheet.dart';
 
 class PlannerTab extends StatefulWidget {
@@ -828,8 +829,11 @@ class _PlannerTabState extends State<PlannerTab> {
             ],
           ),
           const Divider(height: 20, color: Color(0xFFF1F5F9)),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               const Text('Koordinat Asal Anda', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: SumutColors.ink)),
               TextButton(
@@ -863,8 +867,11 @@ class _PlannerTabState extends State<PlannerTab> {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               const Text('Tujuan Wisata', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: SumutColors.ink)),
               DropdownButtonHideUnderline(
